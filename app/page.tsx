@@ -135,30 +135,6 @@ const SSS_LISTESI = [
   },
 ];
 
-const MUSTERI_YORUMLARI = [
-  {
-    ad: "Murat K.",
-    konum: "Beylikdüzü / Villa Teras",
-    sistem: "Bioklimatik Pergola",
-    yorum:
-      "Terasımız yazın sıcaktan, kışın yağmurdan hiç kullanılmıyordu. Pratik Yapı ekibi tam söz verdikleri günde gelip tertemiz montaj yaptı. Akşam LED ışıklarıyla evin en sevdiğimiz yeri oldu.",
-  },
-  {
-    ad: "Selin & Emre T.",
-    konum: "Bahçeşehir / Müstakil Ev",
-    sistem: "Isı Yalıtımlı Kış Bahçesi",
-    yorum:
-      "Kışın ortasında bile içerisi sıcacık, en ufak bir su alma veya rüzgar sesi yok. İşçilik kalitesi ve malzeme kalınlığı piyasada baktığımız diğer firmalardan çok farklı.",
-  },
-  {
-    ad: "Hakan D.",
-    konum: "Avcılar / Kafe İşletmesi",
-    sistem: "Motorlu Giyotin Cam & Pergola",
-    yorum:
-      "Mekanımızın ön cephesini komple giyotin cam ve ışıklı pergola yaptırdık. Tek kumandayla açıp kapatıyoruz, müşteri kapasitemiz kış aylarında bile hiç düşmedi.",
-  },
-];
-
 function Reveal({
   children,
   delay = 0,
@@ -329,10 +305,8 @@ export default function Home() {
   const [simYagmurModu, setSimYagmurModu] = useState(false);
   const [simKasaRengi, setSimKasaRengi] = useState<"antrasit" | "siyah" | "titanyum" | "ahsap">("antrasit");
 
-  // Firestore Galeri State (En fazla 3 vitrin fotoğrafı)
+  // Firestore Projeler State (Öncesi/Sonrası karşılaştırma için)
   const [projeler, setProjeler] = useState<Proje[]>([]);
-  const [galeriYukleniyor, setGaleriYukleniyor] = useState(true);
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   // Teknik Detay Modal State
   const [seciliSistemModal, setSeciliSistemModal] = useState<SistemBilgi | null>(null);
@@ -363,8 +337,6 @@ export default function Home() {
         setProjeler(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Proje, "id">) })));
       } catch (err) {
         console.error("Projeler yüklenemedi:", err);
-      } finally {
-        setGaleriYukleniyor(false);
       }
     };
     projeleriCek();
@@ -384,34 +356,18 @@ export default function Home() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Sadece en seçkin 3 fotoğrafı kullan
-  const vitrinProjeleri = projeler.filter((p) => p.gorsel).slice(0, 3);
-
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setLightboxIndex(null);
         setSeciliSistemModal(null);
         setDrawerAcik(false);
-      }
-      if (lightboxIndex !== null && vitrinProjeleri.length > 0) {
-        if (e.key === "ArrowRight") {
-          setLightboxIndex((prev) =>
-            prev !== null ? (prev + 1) % vitrinProjeleri.length : null
-          );
-        }
-        if (e.key === "ArrowLeft") {
-          setLightboxIndex((prev) =>
-            prev !== null
-              ? (prev - 1 + vitrinProjeleri.length) % vitrinProjeleri.length
-              : null
-          );
-        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [lightboxIndex, vitrinProjeleri.length]);
+  }, []);
+
+  const vitrinProjeleri = projeler.filter((p) => p.gorsel).slice(0, 3);
 
   const randevuGonder = async () => {
     if (adSoyad.trim() === "" || telefon.trim() === "") {
@@ -444,7 +400,6 @@ export default function Home() {
   const formaGit = (secilenHizmet: string) => {
     setHizmet(secilenHizmet);
     setSeciliSistemModal(null);
-    setLightboxIndex(null);
     setDrawerAcik(false);
     document.getElementById("iletisim")?.scrollIntoView({ behavior: "smooth" });
   };
@@ -465,8 +420,6 @@ export default function Home() {
 
   const seciliKarsilastirmaProje =
     vitrinProjeleri[karsilastirmaIndex] || vitrinProjeleri[0];
-  const aktifLightboxProje =
-    lightboxIndex !== null ? vitrinProjeleri[lightboxIndex] : null;
 
   const kasaRenkKodu =
     simKasaRengi === "antrasit"
@@ -565,9 +518,6 @@ export default function Home() {
             <a href="#oncesi-sonrasi" className="hover:text-sky-400 transition-colors">
               Öncesi / Sonrası
             </a>
-            <a href="#galeri" className="hover:text-sky-400 transition-colors">
-              Projelerimiz
-            </a>
             <a href="#sihirbaz" className="hover:text-sky-400 transition-colors">
               Keşif Planlayıcı
             </a>
@@ -654,9 +604,8 @@ export default function Home() {
                 { etiket: "Sistemlerimiz & Modeller", href: "#sistemler" },
                 { etiket: "Canlı Pergola & Cam Simülatörü", href: "#simulator" },
                 { etiket: "Öncesi / Sonrası Dönüşüm", href: "#oncesi-sonrasi" },
-                { etiket: "Seçkin Projelerimiz (3 Vitrin)", href: "#galeri" },
                 { etiket: "30 Saniyede Keşif Planlayıcı", href: "#sihirbaz" },
-                { etiket: "Kurumsal & Müşteri Yorumları", href: "#kurumsal" },
+                { etiket: "Kurumsal", href: "#kurumsal" },
                 { etiket: "Sıkça Sorulan Sorular", href: "#sss" },
               ].map((link) => (
                 <a
@@ -794,7 +743,7 @@ export default function Home() {
         </div>
       </section>
 
-      {/* 5. TEMİZ MİMARİ SİSTEM KARTLARI (FOTOĞRAF KALABALIĞI YOK) */}
+      {/* 5. TEMİZ MİMARİ SİSTEM KARTLARI */}
       <section id="sistemler" className="py-24 px-6 max-w-7xl mx-auto">
         <Reveal className="text-center mb-16">
           <span className="text-sky-400 text-xs font-bold tracking-[0.25em] uppercase">
@@ -1119,7 +1068,7 @@ export default function Home() {
         </div>
       </section>
 
-      {/* 7. DÜZELTİLMİŞ UYGULAMA ÖNCESİ & SONRASI KARŞILAŞTIRMA SÜRGÜSÜ */}
+      {/* 7. UYGULAMA ÖNCESİ & SONRASI KARŞILAŞTIRMA SÜRGÜSÜ */}
       {seciliKarsilastirmaProje && seciliKarsilastirmaProje.gorsel && (
         <section id="oncesi-sonrasi" className="py-24 px-6 max-w-6xl mx-auto">
           <Reveal className="text-center mb-10">
@@ -1133,7 +1082,6 @@ export default function Home() {
               Sürgüyü sağa-sola kaydırarak ham alan planı ile tamamlanmış uygulama arasındaki farkı görün.
             </p>
 
-            {/* 3 Vitrin Projesi Arasında Seçim */}
             {vitrinProjeleri.length > 1 && (
               <div className="flex flex-wrap justify-center gap-2 mt-6">
                 {vitrinProjeleri.map((p, idx) => (
@@ -1156,7 +1104,6 @@ export default function Home() {
 
           <Reveal>
             <div className="relative aspect-[16/9] max-h-[520px] w-full rounded-3xl overflow-hidden border border-white/15 shadow-2xl select-none">
-              {/* Sağ Taraf: Tamamlanmış Canlı Uygulama (Sonrası) */}
               <img
                 src={seciliKarsilastirmaProje.gorsel}
                 alt={`${seciliKarsilastirmaProje.baslik} Sonrası`}
@@ -1166,7 +1113,6 @@ export default function Home() {
                 UYGULAMA SONRASI • {seciliKarsilastirmaProje.kategori}
               </span>
 
-              {/* Sol Taraf: Ham Alan / Mimari Taslak Görünümü (Öncesi) */}
               <div
                 style={{ clipPath: `inset(0 ${100 - karsilastirmaOran}% 0 0)` }}
                 className="absolute inset-0"
@@ -1189,7 +1135,6 @@ export default function Home() {
                 </span>
               </div>
 
-              {/* Orta Sürgü Çizgisi ve Tutamağı */}
               <div
                 style={{ left: `${karsilastirmaOran}%` }}
                 className="absolute top-0 bottom-0 w-0.5 bg-sky-400 shadow-[0_0_20px_rgba(56,189,248,0.95)] pointer-events-none z-20"
@@ -1199,7 +1144,6 @@ export default function Home() {
                 </div>
               </div>
 
-              {/* Hem Mobil Hem Masaüstünde Kusursuz Çalışan Görünmez Range Sürgüsü */}
               <input
                 type="range"
                 min={5}
@@ -1214,68 +1158,7 @@ export default function Home() {
         </section>
       )}
 
-      {/* 8. SEÇKİN 3 PROJE VİTRİNİ (SADE & FERAH) */}
-      <section id="galeri" className="py-24 px-6 max-w-7xl mx-auto border-t border-white/10">
-        <Reveal className="text-center mb-14">
-          <span className="text-sky-400 text-xs font-bold tracking-[0.25em] uppercase">
-            Seçkin Referanslar
-          </span>
-          <h2 className="text-3xl md:text-5xl font-extrabold mt-2 text-white">
-            Tamamlanmış Örnek Projeler
-          </h2>
-          <p className="text-slate-400 mt-3 max-w-xl mx-auto text-sm md:text-base">
-            Uygulamasını tamamladığımız örnek projelerimiz. Tam ekran incelemek için fotoğrafa tıklayın.
-          </p>
-        </Reveal>
-
-        {galeriYukleniyor ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {[1, 2, 3].map((n) => (
-              <div key={n} className="bg-slate-900 rounded-2xl h-72 animate-pulse border border-white/5" />
-            ))}
-          </div>
-        ) : vitrinProjeleri.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {vitrinProjeleri.map((proje, idx) => (
-              <Reveal key={proje.id} delay={idx * 100}>
-                <div
-                  onClick={() => setLightboxIndex(idx)}
-                  className="bg-slate-900/80 rounded-2xl overflow-hidden border border-white/10 hover:border-sky-500/50 transition-all duration-500 cursor-pointer group shadow-xl hover:-translate-y-2"
-                >
-                  <div className="aspect-[16/10] bg-slate-800 overflow-hidden relative">
-                    <img
-                      src={proje.gorsel}
-                      alt={proje.baslik}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-transparent to-transparent" />
-                    <span className="absolute top-3.5 left-3.5 bg-slate-950/85 backdrop-blur-md border border-white/15 text-sky-400 text-[11px] font-bold px-3.5 py-1 rounded-full">
-                      {proje.kategori}
-                    </span>
-                    <span className="absolute bottom-3.5 right-3.5 w-9 h-9 rounded-full bg-sky-500 text-black font-bold flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-opacity">
-                      ⤢
-                    </span>
-                  </div>
-                  <div className="p-5 flex items-center justify-between gap-2">
-                    <h3 className="font-bold text-white text-base group-hover:text-sky-400 transition-colors truncate">
-                      {proje.baslik}
-                    </h3>
-                    <span className="text-slate-400 group-hover:text-sky-400 text-xs font-semibold shrink-0">
-                      Büyüt →
-                    </span>
-                  </div>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        ) : (
-          <p className="text-center text-slate-500 text-sm py-10">
-            Admin panelinden proje fotoğrafı eklendiğinde burada görünecektir.
-          </p>
-        )}
-      </section>
-
-      {/* 9. İNTERAKTİF PROJE KEŞİF SİHİRBAZI */}
+      {/* 8. İNTERAKTİF PROJE KEŞİF SİHİRBAZI */}
       <section id="sihirbaz" className="py-24 px-6 bg-slate-900/40 border-y border-white/10">
         <div className="max-w-5xl mx-auto">
           <Reveal className="text-center mb-12">
@@ -1428,8 +1311,8 @@ export default function Home() {
         </div>
       </section>
 
-      {/* 10. KURUMSAL & MÜŞTERİ DENEYİMLERİ (FOTOĞRAFSIZ TEMİZ MİMARİ KART) */}
-      <section id="kurumsal" className="py-24 px-6 max-w-7xl mx-auto space-y-24">
+      {/* 9. KURUMSAL */}
+      <section id="kurumsal" className="py-24 px-6 max-w-7xl mx-auto">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
           <Reveal direction="left">
             <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-slate-900 via-[#0B0F19] to-slate-950 p-8 sm:p-10 shadow-2xl space-y-6">
@@ -1481,41 +1364,9 @@ export default function Home() {
             </div>
           </Reveal>
         </div>
-
-        <div>
-          <Reveal className="text-center mb-12">
-            <span className="text-sky-400 text-xs font-bold tracking-[0.25em] uppercase">
-              Müşteri Deneyimleri
-            </span>
-            <h2 className="text-2xl md:text-4xl font-extrabold mt-2 text-white">
-              Bizi Tercih Edenler Ne Diyor?
-            </h2>
-          </Reveal>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {MUSTERI_YORUMLARI.map((yorum, idx) => (
-              <Reveal key={yorum.ad} delay={idx * 100}>
-                <div className="bg-slate-900/70 border border-white/10 hover:border-sky-500/30 transition rounded-2xl p-7 h-full flex flex-col justify-between">
-                  <div>
-                    <div className="text-sky-400 text-sm mb-3">★★★★★</div>
-                    <p className="text-slate-300 text-sm leading-relaxed italic">
-                      “{yorum.yorum}”
-                    </p>
-                  </div>
-                  <div className="mt-6 pt-4 border-t border-white/10">
-                    <p className="font-bold text-white text-sm">{yorum.ad}</p>
-                    <p className="text-xs text-slate-400">
-                      {yorum.konum} • <span className="text-sky-400">{yorum.sistem}</span>
-                    </p>
-                  </div>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </div>
       </section>
 
-      {/* 11. SIKÇA SORULAN SORULAR */}
+      {/* 10. SIKÇA SORULAN SORULAR */}
       <section id="sss" className="py-24 px-6 bg-slate-900/40 border-t border-white/10">
         <div className="max-w-4xl mx-auto">
           <Reveal className="text-center mb-12">
@@ -1569,7 +1420,7 @@ export default function Home() {
         </div>
       </section>
 
-      {/* 12. İLETİŞİM & RANDEVU FORMU */}
+      {/* 11. İLETİŞİM & RANDEVU FORMU */}
       <section id="iletisim" className="py-24 px-6 bg-[#07090E] border-t border-white/10">
         <div className="max-w-5xl mx-auto">
           <Reveal className="text-center mb-14">
@@ -1802,85 +1653,6 @@ export default function Home() {
               >
                 Kapat
               </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* BÜYÜK GALERİ PENCERESİ */}
-      {aktifLightboxProje && lightboxIndex !== null && (
-        <div
-          onClick={() => setLightboxIndex(null)}
-          className="fixed inset-0 bg-black/95 backdrop-blur-md z-50 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-[#0B0F19] border border-white/15 rounded-3xl max-w-4xl w-full overflow-hidden shadow-2xl relative"
-          >
-            <div className="relative bg-black flex items-center justify-center">
-              {aktifLightboxProje.gorsel && (
-                <img
-                  src={aktifLightboxProje.gorsel}
-                  alt={aktifLightboxProje.baslik}
-                  className="w-full max-h-[72vh] object-contain"
-                />
-              )}
-
-              {vitrinProjeleri.length > 1 && (
-                <>
-                  <button
-                    onClick={() =>
-                      setLightboxIndex(
-                        (lightboxIndex - 1 + vitrinProjeleri.length) % vitrinProjeleri.length
-                      )
-                    }
-                    className="absolute left-3 bg-black/70 hover:bg-sky-500 hover:text-black text-white w-11 h-11 rounded-full flex items-center justify-center font-bold transition cursor-pointer"
-                    aria-label="Önceki"
-                  >
-                    ‹
-                  </button>
-                  <button
-                    onClick={() =>
-                      setLightboxIndex((lightboxIndex + 1) % vitrinProjeleri.length)
-                    }
-                    className="absolute right-3 bg-black/70 hover:bg-sky-500 hover:text-black text-white w-11 h-11 rounded-full flex items-center justify-center font-bold transition cursor-pointer"
-                    aria-label="Sonraki"
-                  >
-                    ›
-                  </button>
-                </>
-              )}
-            </div>
-
-            <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-sky-400 uppercase tracking-wider">
-                    {aktifLightboxProje.kategori}
-                  </span>
-                  <span className="text-xs text-slate-500">
-                    ({lightboxIndex + 1} / {vitrinProjeleri.length})
-                  </span>
-                </div>
-                <h3 className="font-bold text-lg text-white mt-0.5">
-                  {aktifLightboxProje.baslik}
-                </h3>
-              </div>
-
-              <div className="flex items-center gap-2.5">
-                <button
-                  onClick={() => formaGit(aktifLightboxProje.kategori)}
-                  className="bg-sky-500 hover:bg-sky-400 text-black px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer"
-                >
-                  Benzer Proje İçin Teklif Al
-                </button>
-                <button
-                  onClick={() => setLightboxIndex(null)}
-                  className="bg-white/10 hover:bg-white/20 text-white px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer"
-                >
-                  Kapat
-                </button>
-              </div>
             </div>
           </div>
         </div>
