@@ -42,7 +42,7 @@ const SISTEMLER: SistemBilgi[] = [
       { etiket: "Profil Malzemesi", deger: "6063-T6 Ekstrüzyon Alüminyum" },
       { etiket: "Boya Standardı", deger: "Qualicoat Elektrostatik Toz Boya" },
       { etiket: "Otomasyon", deger: "Uzaktan Kumanda + Akıllı Telefon Kontrolü" },
-      { etiket: "Garanti Süresi", deger: "5 Yıl Motor & Mekanik Sistem Garantisi" },
+      { etiket: "Garanti Süresi", deger: "2 Yıl Motor & Mekanik Sistem Garantisi" },
     ],
     renkSecenekleri: [
       { ad: "Antrasit Gri (RAL 7016)", hex: "#2f353b" },
@@ -290,8 +290,10 @@ function TiltCard({
 
 export default function Home() {
   const [kaydirildi, setKaydirildi] = useState(false);
+  const [scrollY, setScrollY] = useState(0);
   const [scrollYuzde, setScrollYuzde] = useState(0);
   const [drawerAcik, setDrawerAcik] = useState(false);
+  const [yerelFotoHata, setYerelFotoHata] = useState(false);
 
   // Öncesi / Sonrası Karşılaştırma State
   const [karsilastirmaOran, setKarsilastirmaOran] = useState(50);
@@ -305,7 +307,7 @@ export default function Home() {
   const [simYagmurModu, setSimYagmurModu] = useState(false);
   const [simKasaRengi, setSimKasaRengi] = useState<"antrasit" | "siyah" | "titanyum" | "ahsap">("antrasit");
 
-  // Firestore Projeler State (Öncesi/Sonrası karşılaştırma için)
+  // Firestore Projeler State
   const [projeler, setProjeler] = useState<Proje[]>([]);
 
   // Teknik Detay Modal State
@@ -345,6 +347,7 @@ export default function Home() {
   useEffect(() => {
     const onScroll = () => {
       const y = window.scrollY;
+      setScrollY(y);
       setKaydirildi(y > 40);
       const toplamYukseklik =
         document.documentElement.scrollHeight - document.documentElement.clientHeight;
@@ -368,6 +371,11 @@ export default function Home() {
   }, []);
 
   const vitrinProjeleri = projeler.filter((p) => p.gorsel).slice(0, 3);
+  const heroFotoSrc =
+    vitrinProjeleri[0]?.gorsel || (!yerelFotoHata ? "/bioklimatik.jpg" : null);
+
+  // En üstteyken en fazla %24 görünür, 450px kaydırınca tamamen 0'a iner
+  const heroArkaPlanOpaklik = Math.max(0, 0.24 * (1 - scrollY / 450));
 
   const randevuGonder = async () => {
     if (adSoyad.trim() === "" || telefon.trim() === "") {
@@ -471,7 +479,7 @@ export default function Home() {
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-6">
             <span>📍 Avcılar, İstanbul — Tüm İstanbul’a Ücretsiz Yerinde Keşif</span>
-            <span>🛡️ 20 Yıllık Sektör Tecrübesi & 5 Yıl Sistem Garantisi</span>
+            <span>🛡️ 15 Yıllık Sektör Tecrübesi & 2 Yıl Sistem Garantisi</span>
           </div>
           <div className="flex items-center gap-5 font-medium">
             <a href="tel:+905348752122" className="hover:text-sky-400 transition">
@@ -657,11 +665,147 @@ export default function Home() {
         </aside>
       </div>
 
-      {/* 3. FERAH, KARMAŞADAN UZAK MİMARİ HERO VİTRİN */}
+      {/* 3. HERO VİTRİN (KAYDIRDIKÇA ERİYEN HAFİF BİOKLİMATİK ARKA PLAN) */}
       <section className="relative min-h-[86vh] flex items-center justify-center px-6 py-24 overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-sky-500/15 via-[#07090E] to-[#07090E]" />
+        {/* Arka Plan Bioklimatik Katmanı (Scroll ile eriyip kaybolur) */}
         <div
-          className="absolute inset-0 opacity-[0.045]"
+          style={{
+            opacity: heroArkaPlanOpaklik,
+            transform: `translateY(${scrollY * 0.22}px) scale(${1 + scrollY * 0.00015})`,
+          }}
+          className="absolute inset-0 pointer-events-none transition-opacity duration-150 ease-out"
+        >
+          {heroFotoSrc ? (
+            <img
+              src={heroFotoSrc}
+              onError={() => setYerelFotoHata(true)}
+              alt="Bioklimatik Pergola Arka Plan"
+              className="w-full h-full object-cover blur-[1px]"
+            />
+          ) : (
+            /* Varsayılan Mimari LED Işıklı Bioklimatik Pergola Sahnesi */
+            <svg
+              viewBox="0 0 1440 800"
+              preserveAspectRatio="xMidYMid slice"
+              className="w-full h-full"
+            >
+              <defs>
+                <linearGradient id="bioklimatikSky" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#0f172a" />
+                  <stop offset="60%" stopColor="#1e293b" />
+                  <stop offset="100%" stopColor="#07090e" />
+                </linearGradient>
+                <linearGradient id="ledGlow" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.85" />
+                  <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+                </linearGradient>
+                <linearGradient id="beamMetal" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#1e293b" />
+                  <stop offset="50%" stopColor="#475569" />
+                  <stop offset="100%" stopColor="#1e293b" />
+                </linearGradient>
+              </defs>
+
+              <rect width="1440" height="800" fill="url(#bioklimatikSky)" />
+
+              {/* Bioklimatik Pergola Perspektif Çatı & Lameller */}
+              <polygon
+                points="230,170 1210,170 1340,340 100,340"
+                fill="#0b1120"
+                stroke="#64748b"
+                strokeWidth="3"
+              />
+
+              {/* Açılı Alüminyum Bioklimatik Tavan Lamelleri + LED Şeritler */}
+              {[192, 214, 236, 258, 280, 302, 322].map((yPos, index) => {
+                const spread = index * 18;
+                return (
+                  <g key={yPos}>
+                    <line
+                      x1={222 - spread}
+                      y1={yPos}
+                      x2={1218 + spread}
+                      y2={yPos}
+                      stroke="#94a3b8"
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                    />
+                    <line
+                      x1={226 - spread}
+                      y1={yPos + 4}
+                      x2={1214 + spread}
+                      y2={yPos + 4}
+                      stroke="#7dd3fc"
+                      strokeWidth="2"
+                      opacity="0.85"
+                    />
+                  </g>
+                );
+              })}
+
+              {/* Tavan Altı Yumuşak LED Aydınlatma Hüzmesi */}
+              <polygon
+                points="140,340 1300,340 1240,680 200,680"
+                fill="url(#ledGlow)"
+                opacity="0.32"
+              />
+
+              {/* Ön Ana Taşıyıcı Kiriş & Entegre LED Çizgisi */}
+              <rect x="95" y="334" width="1250" height="22" rx="4" fill="url(#beamMetal)" />
+              <line
+                x1="115"
+                y1="356"
+                x2="1325"
+                y2="356"
+                stroke="#e0f2fe"
+                strokeWidth="3"
+              />
+
+              {/* Sol ve Sağ Dikey Alüminyum Kolonlar */}
+              <rect x="125" y="356" width="26" height="390" fill="#334155" />
+              <rect x="1289" y="356" width="26" height="390" fill="#334155" />
+              <rect x="245" y="356" width="16" height="340" fill="#1e293b" />
+              <rect x="1179" y="356" width="16" height="340" fill="#1e293b" />
+
+              {/* Giyotin Cam Paneller (Yansımalı) */}
+              <rect
+                x="151"
+                y="356"
+                width="1138"
+                height="240"
+                fill="#38bdf8"
+                fillOpacity="0.06"
+                stroke="#7dd3fc"
+                strokeOpacity="0.25"
+                strokeWidth="1.5"
+              />
+              <line
+                x1="151"
+                y1="520"
+                x2="1289"
+                y2="520"
+                stroke="#bae6fd"
+                strokeOpacity="0.35"
+                strokeWidth="2"
+              />
+
+              {/* Teras Zemin Çizgileri */}
+              <rect x="70" y="696" width="1300" height="104" fill="#090d16" />
+              <line
+                x1="70"
+                y1="696"
+                x2="1370"
+                y2="696"
+                stroke="#475569"
+                strokeWidth="2"
+              />
+            </svg>
+          )}
+        </div>
+
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-sky-500/10 via-[#07090E]/75 to-[#07090E] pointer-events-none" />
+        <div
+          className="absolute inset-0 opacity-[0.045] pointer-events-none"
           style={{
             backgroundImage:
               "linear-gradient(to right, #38bdf8 1px, transparent 1px), linear-gradient(to bottom, #38bdf8 1px, transparent 1px)",
@@ -672,7 +816,7 @@ export default function Home() {
         <div className="relative z-10 max-w-5xl mx-auto text-center">
           <div className="inline-flex items-center gap-2.5 border border-sky-400/35 bg-sky-500/10 backdrop-blur-md text-sky-300 text-xs font-bold tracking-[0.22em] uppercase px-5 py-2 rounded-full mb-8">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-            <span>20 Yıllık Mimari Uygulama & Mühendislik</span>
+            <span>15 Yıllık Mimari Uygulama & Mühendislik</span>
           </div>
 
           <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black tracking-tight leading-[1.08] text-white mb-6">
@@ -715,30 +859,24 @@ export default function Home() {
 
       {/* 4. ANİMASYONLU GÜVEN & SAYAÇ ŞERİDİ */}
       <section className="border-y border-white/10 bg-slate-900/40 py-12 px-6">
-        <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
+        <div className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-8 text-center">
           <Reveal delay={0}>
             <p className="text-3xl md:text-5xl font-black text-sky-400">
-              <AnimatedCounter hedef={20} sonEk="+" />
+              <AnimatedCounter hedef={15} sonEk="+" />
             </p>
             <p className="text-xs text-slate-400 mt-2 uppercase tracking-widest">Yıllık Tecrübe</p>
           </Reveal>
           <Reveal delay={100}>
             <p className="text-3xl md:text-5xl font-black text-white">
-              <AnimatedCounter hedef={1500} sonEk="+" />
+              <AnimatedCounter hedef={450} sonEk="+" />
             </p>
             <p className="text-xs text-slate-400 mt-2 uppercase tracking-widest">Teslim Edilen Proje</p>
           </Reveal>
           <Reveal delay={200}>
             <p className="text-3xl md:text-5xl font-black text-emerald-400">
-              <AnimatedCounter hedef={5} sonEk=" Yıl" />
+              <AnimatedCounter hedef={2} sonEk=" Yıl" />
             </p>
             <p className="text-xs text-slate-400 mt-2 uppercase tracking-widest">Motor & Sistem Garantisi</p>
-          </Reveal>
-          <Reveal delay={300}>
-            <p className="text-3xl md:text-5xl font-black text-white">
-              <AnimatedCounter hedef={100} onEk="%" />
-            </p>
-            <p className="text-xs text-slate-400 mt-2 uppercase tracking-widest">Su & Isı Yalıtımı</p>
           </Reveal>
         </div>
       </section>
@@ -1340,10 +1478,10 @@ export default function Home() {
               Kurumsal
             </span>
             <h2 className="text-3xl md:text-4xl font-extrabold mt-2 mb-6 text-white">
-              Kalite Tesadüf Değil, 20 Yıllık Tecrübenin Sonucudur
+              Kalite Tesadüf Değil, 15 Yıllık Tecrübenin Sonucudur
             </h2>
             <p className="text-slate-300 leading-relaxed mb-4 text-sm md:text-base">
-              Pratik Yapı olarak, 20 yılı aşkın süredir İstanbul başta olmak üzere konut, villa, kafe ve restoran projelerine modern pergola, kış bahçesi ve cam balkon sistemleri üretiyoruz.
+              Pratik Yapı olarak, 15 yılı aşkın süredir İstanbul başta olmak üzere konut, villa, kafe ve restoran projelerine modern pergola, kış bahçesi ve cam balkon sistemleri üretiyoruz.
             </p>
             <p className="text-slate-400 leading-relaxed mb-8 text-sm md:text-base">
               Amacımız sadece bir alan kapatmak değil; yapınızın mimarisine değer katan, uzun yıllar sorunsuz çalışan estetik yaşam alanları oluşturmaktır.
