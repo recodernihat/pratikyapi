@@ -308,10 +308,6 @@ export default function Home() {
   const [projeHeroHata, setProjeHeroHata] = useState(false);
   const [yerelFotoHata, setYerelFotoHata] = useState(false);
 
-  // Öncesi / Sonrası Karşılaştırma State
-  const [karsilastirmaOran, setKarsilastirmaOran] = useState(50);
-  const [karsilastirmaIndex, setKarsilastirmaIndex] = useState(0);
-
   // Canlı İnteraktif Sistem Simülatörü State
   const [simLamelAciklik, setSimLamelAciklik] = useState(25);
   const [simLedAcik, setSimLedAcik] = useState(true);
@@ -486,9 +482,6 @@ export default function Home() {
     formaGit(ozet);
   };
 
-  const seciliKarsilastirmaProje =
-    vitrinProjeleri[karsilastirmaIndex] || vitrinProjeleri[0];
-
   const kasaRenkKodu =
     simKasaRengi === "antrasit"
       ? "#2d3339"
@@ -624,12 +617,6 @@ export default function Home() {
               className={koyuTema ? "hover:text-sky-400 transition-colors" : "hover:text-sky-600 transition-colors"}
             >
               Canlı Simülatör
-            </a>
-            <a
-              href="#oncesi-sonrasi"
-              className={koyuTema ? "hover:text-sky-400 transition-colors" : "hover:text-sky-600 transition-colors"}
-            >
-              Öncesi / Sonrası
             </a>
             <a
               href="#sihirbaz"
@@ -772,7 +759,6 @@ export default function Home() {
               {[
                 { etiket: "Sistemlerimiz & Modeller", href: "#sistemler" },
                 { etiket: "Canlı Pergola & Cam Simülatörü", href: "#simulator" },
-                { etiket: "Öncesi / Sonrası Dönüşüm", href: "#oncesi-sonrasi" },
                 { etiket: "30 Saniyede Keşif Planlayıcı", href: "#sihirbaz" },
                 { etiket: "Kurumsal", href: "#kurumsal" },
                 { etiket: "Sıkça Sorulan Sorular", href: "#sss" },
@@ -1599,114 +1585,6 @@ export default function Home() {
         </div>
       </section>
 
-      {/* 7. UYGULAMA ÖNCESİ & SONRASI KARŞILAŞTIRMA SÜRGÜSÜ */}
-      {seciliKarsilastirmaProje && seciliKarsilastirmaProje.gorsel && (
-        <section id="oncesi-sonrasi" className="py-24 px-4 sm:px-6 max-w-6xl mx-auto overflow-x-hidden">
-          <Reveal className="text-center mb-10">
-            <span
-              className={`text-xs font-bold tracking-[0.25em] uppercase ${
-                koyuTema ? "text-emerald-400" : "text-emerald-600"
-              }`}
-            >
-              Mimari Dönüşüm
-            </span>
-            <h2
-              className={`text-3xl md:text-5xl font-extrabold mt-2 ${
-                koyuTema ? "text-white" : "text-slate-900"
-              }`}
-            >
-              Uygulama Öncesi & Sonrası Farkı
-            </h2>
-            <p
-              className={`mt-3 text-sm md:text-base ${
-                koyuTema ? "text-slate-400" : "text-slate-600"
-              }`}
-            >
-              Sürgüyü sağa-sola kaydırarak ham alan planı ile tamamlanmış uygulama arasındaki farkı görün.
-            </p>
-
-            {vitrinProjeleri.length > 1 && (
-              <div className="flex flex-wrap justify-center gap-2 mt-6">
-                {vitrinProjeleri.map((p, idx) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setKarsilastirmaIndex(idx)}
-                    className={`px-4 py-2 rounded-full text-xs font-bold transition cursor-pointer ${
-                      karsilastirmaIndex === idx
-                        ? "bg-sky-500 text-black shadow-lg shadow-sky-500/20"
-                        : koyuTema
-                        ? "bg-slate-900 text-slate-300 border border-white/10 hover:border-white/30"
-                        : "bg-white text-slate-700 border border-slate-200 hover:border-sky-400"
-                    }`}
-                  >
-                    {p.baslik}
-                  </button>
-                ))}
-              </div>
-            )}
-          </Reveal>
-
-          <Reveal>
-            <div
-              className={`relative aspect-[16/9] max-h-[520px] w-full rounded-3xl overflow-hidden border shadow-2xl select-none ${
-                koyuTema ? "border-white/15" : "border-slate-200"
-              }`}
-            >
-              <img
-                src={seciliKarsilastirmaProje.gorsel}
-                alt={`${seciliKarsilastirmaProje.baslik} Sonrası`}
-                className="absolute inset-0 w-full h-full object-cover"
-              />
-              <span className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10 bg-emerald-500 text-black font-black text-[9px] sm:text-xs px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full shadow-lg">
-                SONRASI • {seciliKarsilastirmaProje.kategori}
-              </span>
-
-              <div
-                style={{ clipPath: `inset(0 ${100 - karsilastirmaOran}% 0 0)` }}
-                className="absolute inset-0"
-              >
-                <img
-                  src={seciliKarsilastirmaProje.gorsel}
-                  alt={`${seciliKarsilastirmaProje.baslik} Öncesi`}
-                  className="w-full h-full object-cover grayscale contrast-125 brightness-55"
-                />
-                <div
-                  className="absolute inset-0 opacity-30"
-                  style={{
-                    backgroundImage:
-                      "linear-gradient(to right, #38bdf8 1px, transparent 1px), linear-gradient(to bottom, #38bdf8 1px, transparent 1px)",
-                    backgroundSize: "36px 36px",
-                  }}
-                />
-                <span className="absolute top-3 left-3 sm:top-4 sm:left-4 z-10 bg-slate-950/90 border border-white/15 text-slate-200 font-bold text-[9px] sm:text-xs px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full">
-                  HAM ALAN (ÖNCESİ)
-                </span>
-              </div>
-
-              <div
-                style={{ left: `${karsilastirmaOran}%` }}
-                className="absolute top-0 bottom-0 w-0.5 bg-sky-400 shadow-[0_0_20px_rgba(56,189,248,0.95)] pointer-events-none z-20"
-              >
-                <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-sky-500 text-black font-black text-xs flex items-center justify-center shadow-2xl border-2 border-white">
-                  ⇄
-                </div>
-              </div>
-
-              <input
-                type="range"
-                min={5}
-                max={95}
-                value={karsilastirmaOran}
-                onChange={(e) => setKarsilastirmaOran(Number(e.target.value))}
-                aria-label="Öncesi ve Sonrası Karşılaştırma Sürgüsü"
-                className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-30"
-              />
-            </div>
-          </Reveal>
-        </section>
-      )}
-
       {/* 8. İNTERAKTİF PROJE KEŞİF SİHİRBAZI */}
       <section
         id="sihirbaz"
@@ -1756,7 +1634,7 @@ export default function Home() {
                       koyuTema ? "text-sky-400" : "text-sky-600"
                     }`}
                   >
-                    1. Uygulama Yapılacak Sistem
+1. Uygulama Yapılacak Sistem
                   </label>
                   <div className="grid grid-cols-3 gap-2">
                     {["Pergola", "Kış Bahçesi", "Cam Balkon"].map((sec) => (
@@ -1785,7 +1663,7 @@ export default function Home() {
                         koyuTema ? "text-sky-400" : "text-sky-600"
                       }`}
                     >
-                      2. Tahmini Alan Genişliği
+2. Tahmini Alan Genişliği
                     </label>
                     <span
                       className={`text-base sm:text-lg font-black border px-3 sm:px-3.5 py-1 rounded-lg ${
@@ -1819,7 +1697,7 @@ export default function Home() {
                       koyuTema ? "text-sky-400" : "text-sky-600"
                     }`}
                   >
-                    3. Tercih Edilen Donanımlar
+3. Tercih Edilen Donanımlar
                   </label>
                   <div className="flex flex-wrap gap-2">
                     {[
