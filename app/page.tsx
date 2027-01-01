@@ -2,13 +2,14 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { db } from "./firebase";
-import { collection, getDocs, addDoc, query, orderBy } from "firebase/firestore";
+import { collection, getDocs, addDoc, doc, getDoc } from "firebase/firestore";
 
 interface Proje {
   id: string;
   baslik: string;
   kategori: string;
   gorsel?: string;
+  createdAt?: number;
 }
 
 interface SistemBilgi {
@@ -300,6 +301,11 @@ export default function Home() {
   const [scrollY, setScrollY] = useState(0);
   const [scrollYuzde, setScrollYuzde] = useState(0);
   const [drawerAcik, setDrawerAcik] = useState(false);
+
+  // Arka Plan Görsel State (Admin + Kademeli Yedek)
+  const [heroOzelGorsel, setHeroOzelGorsel] = useState("");
+  const [heroOzelHata, setHeroOzelHata] = useState(false);
+  const [projeHeroHata, setProjeHeroHata] = useState(false);
   const [yerelFotoHata, setYerelFotoHata] = useState(false);
 
   // Öncesi / Sonrası Karşılaştırma State
@@ -348,19 +354,35 @@ export default function Home() {
   };
 
   useEffect(() => {
-    const projeleriCek = async () => {
-      try {
-        const snap = await getDocs(
-          query(collection(db, "projeler"), orderBy("createdAt", "desc"))
-        );
-        setProjeler(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Proje, "id">) }))
-        );
-      } catch (err) {
-        console.error("Projeler yüklenemedi:", err);
+    const verileriCek = async () => {
+      const [projelerRes, heroRes] = await Promise.allSettled([
+        getDocs(collection(db, "projeler")),
+        getDoc(doc(db, "ayarlar", "hero")),
+      ]);
+
+      if (projelerRes.status === "fulfilled") {
+        const liste = projelerRes.value.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<Proje, "id">) }))
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        setProjeler(liste);
+        setProjeHeroHata(false);
+      } else {
+        console.error("Projeler yüklenemedi:", projelerRes.reason);
+      }
+
+      if (heroRes.status === "fulfilled") {
+        const ozel = heroRes.value.data()?.gorsel;
+        if (typeof ozel === "string" && ozel.trim()) {
+          setHeroOzelGorsel(ozel);
+          setHeroOzelHata(false);
+        } else {
+          setHeroOzelGorsel("");
+        }
+      } else {
+        console.error("Kapak görseli okunamadı:", heroRes.reason);
       }
     };
-    projeleriCek();
+    verileriCek();
   }, []);
 
   useEffect(() => {
@@ -391,7 +413,23 @@ export default function Home() {
 
   const vitrinProjeleri = projeler.filter((p) => p.gorsel).slice(0, 3);
   const heroFotoSrc =
-    vitrinProjeleri[0]?.gorsel || (!yerelFotoHata ? "/bioklimatik.jpg" : null);
+    heroOzelGorsel && !heroOzelHata
+      ? heroOzelGorsel
+      : vitrinProjeleri[0]?.gorsel && !projeHeroHata
+      ? vitrinProjeleri[0].gorsel
+      : !yerelFotoHata
+      ? "/bioklimatik.jpg"
+      : null;
+
+  const heroFotoHataYonet = () => {
+    if (heroOzelGorsel && !heroOzelHata) {
+      setHeroOzelHata(true);
+    } else if (vitrinProjeleri[0]?.gorsel && !projeHeroHata) {
+      setProjeHeroHata(true);
+    } else {
+      setYerelFotoHata(true);
+    }
+  };
 
   // En üstte belirgin görünür, 500px aşağı kaydırdıkça tamamen kaybolur
   const heroArkaPlanOpaklik = Math.max(
@@ -462,7 +500,7 @@ export default function Home() {
 
   return (
     <div
-      className={`min-h-screen font-sans scroll-smooth overflow-x-hidden transition-colors duration-500 ${
+      className={`min-h-screen w-full max-w-full font-sans scroll-smooth overflow-x-clip transition-colors duration-500 ${
         koyuTema
           ? "bg-[#07090E] text-slate-100 selection:bg-sky-500 selection:text-black"
           : "bg-slate-50 text-slate-900 selection:bg-sky-600 selection:text-white"
@@ -504,19 +542,19 @@ export default function Home() {
 
       {/* 1. ÜST MİKRO BİLGİ ŞERİDİ */}
       <div
-        className={`border-b text-[11px] py-2 px-6 hidden md:block transition-colors duration-500 ${
+        className={`border-b text-[11px] py-2 px-6 hidden md:block overflow-hidden transition-colors duration-500 ${
           koyuTema
             ? "bg-slate-950/90 border-white/10 text-slate-400"
             : "bg-slate-100 border-slate-200 text-slate-600"
         }`}
       >
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-6">
-            <span>✓ Tüm İstanbul’a Ücretsiz Yerinde Keşif</span>
-            <span>🛡️ 15 Yıllık Sektör Tecrübesi & 2 Yıl Sistem Garantisi</span>
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+          <div className="flex items-center gap-6 min-w-0">
+            <span className="truncate">✓ Tüm İstanbul’a Ücretsiz Yerinde Keşif</span>
+            <span className="truncate">🛡️ 15 Yıllık Sektör Tecrübesi & 2 Yıl Sistem Garantisi</span>
           </div>
           <div
-            className={`flex items-center gap-5 font-medium ${
+            className={`flex items-center gap-5 font-medium shrink-0 whitespace-nowrap ${
               koyuTema ? "text-slate-300" : "text-slate-800"
             }`}
           >
@@ -532,32 +570,36 @@ export default function Home() {
 
       {/* 2. DİNAMİK NAVBAR + SİYAH/BEYAZ TUŞU + SAĞ ÜST 3 ÇİZGİ MENÜ */}
       <nav
-        className={`sticky top-0 z-50 transition-all duration-500 px-4 sm:px-5 md:px-10 ${
+        className={`sticky top-0 z-50 w-full transition-all duration-500 px-3 sm:px-6 lg:px-10 ${
           koyuTema
             ? kaydirildi
-              ? "bg-[#07090E]/90 backdrop-blur-xl border-b border-white/10 py-3.5 shadow-2xl shadow-black/80"
-              : "bg-[#07090E]/75 backdrop-blur-md border-b border-white/5 py-5"
+              ? "bg-[#07090E]/90 backdrop-blur-xl border-b border-white/10 py-3 shadow-2xl shadow-black/80"
+              : "bg-[#07090E]/75 backdrop-blur-md border-b border-white/5 py-3.5 sm:py-4"
             : kaydirildi
-            ? "bg-white/95 backdrop-blur-xl border-b border-slate-200 py-3.5 shadow-md shadow-slate-200/70"
-            : "bg-white/85 backdrop-blur-md border-b border-slate-200/70 py-5"
+            ? "bg-white/95 backdrop-blur-xl border-b border-slate-200 py-3 shadow-md shadow-slate-200/70"
+            : "bg-white/85 backdrop-blur-md border-b border-slate-200/70 py-3.5 sm:py-4"
         }`}
       >
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
-          <a href="#" className="flex items-center gap-3 group shrink-0">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 text-white font-black text-xs flex flex-col items-center justify-center leading-none shadow-lg shadow-sky-500/25 group-hover:rotate-3 group-hover:scale-105 transition-all duration-300">
-              <span>PRATİK</span>
-              <span className="text-[8px] tracking-widest mt-0.5 text-sky-100">YAPI</span>
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 min-w-0">
+          <a href="#" className="flex items-center gap-2 sm:gap-3 group min-w-0 shrink">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-xl bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 text-white font-black flex flex-col items-center justify-center leading-none overflow-hidden px-0.5 shadow-lg shadow-sky-500/25 group-hover:rotate-3 group-hover:scale-105 transition-all duration-300">
+              <span className="text-[7.5px] sm:text-[8.5px] tracking-tighter whitespace-nowrap">
+                PRATİK
+              </span>
+              <span className="text-[6.5px] sm:text-[7px] tracking-widest mt-0.5 text-sky-100">
+                YAPI
+              </span>
             </div>
-            <div>
+            <div className="min-w-0">
               <div
-                className={`text-lg sm:text-xl font-black tracking-widest uppercase leading-none ${
+                className={`text-base sm:text-xl font-black tracking-wider sm:tracking-widest uppercase leading-none truncate ${
                   koyuTema ? "text-white" : "text-slate-900"
                 }`}
               >
                 PRATİK<span className={koyuTema ? "text-sky-400" : "text-sky-600"}>YAPI</span>
               </div>
               <p
-                className={`text-[9px] sm:text-[10px] tracking-[0.22em] uppercase mt-1 ${
+                className={`hidden sm:block text-[9px] sm:text-[10px] tracking-[0.18em] sm:tracking-[0.22em] uppercase mt-1 truncate ${
                   koyuTema ? "text-slate-400" : "text-slate-500"
                 }`}
               >
@@ -567,7 +609,7 @@ export default function Home() {
           </a>
 
           <div
-            className={`hidden xl:flex items-center space-x-7 text-sm font-medium ${
+            className={`hidden xl:flex items-center space-x-5 2xl:space-x-7 text-sm font-medium whitespace-nowrap ${
               koyuTema ? "text-slate-300" : "text-slate-600"
             }`}
           >
@@ -603,14 +645,14 @@ export default function Home() {
             </a>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {/* SİYAH / BEYAZ TEMA TUŞU */}
             <button
               type="button"
               onClick={temaDegistir}
               aria-label="Siyah Beyaz Tema Değiştir"
               title={koyuTema ? "Beyaz (Açık) Temaya Geç" : "Siyah (Koyu) Temaya Geç"}
-              className={`inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-all duration-300 cursor-pointer active:scale-95 ${
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border text-[11px] sm:text-xs font-bold whitespace-nowrap transition-all duration-300 cursor-pointer active:scale-95 ${
                 koyuTema
                   ? "bg-white/10 hover:bg-white/20 border-white/15 text-amber-300"
                   : "bg-slate-900 hover:bg-slate-800 border-slate-800 text-white shadow-sm"
@@ -622,7 +664,7 @@ export default function Home() {
 
             <a
               href="#iletisim"
-              className="hidden sm:inline-flex items-center gap-2 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-xs md:text-sm px-5 py-2.5 rounded-full transition-all duration-300 shadow-lg shadow-sky-500/25 active:scale-95"
+              className="hidden sm:inline-flex items-center gap-2 whitespace-nowrap shrink-0 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-xs md:text-sm px-4 lg:px-5 py-2.5 rounded-full transition-all duration-300 shadow-lg shadow-sky-500/25 active:scale-95"
             >
               <span>Ücretsiz Keşif</span>
               <span>→</span>
@@ -630,7 +672,7 @@ export default function Home() {
 
             <button
               onClick={() => setDrawerAcik(!drawerAcik)}
-              className={`group relative w-11 h-11 rounded-xl border flex flex-col items-center justify-center gap-1.5 transition-all duration-300 cursor-pointer ${
+              className={`group relative w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-xl border flex flex-col items-center justify-center gap-1.5 transition-all duration-300 cursor-pointer ${
                 koyuTema
                   ? "bg-white/5 hover:bg-sky-500/15 border-white/15 hover:border-sky-400/50"
                   : "bg-slate-100 hover:bg-sky-50 border-slate-200 hover:border-sky-400"
@@ -669,7 +711,7 @@ export default function Home() {
           className="absolute inset-0 bg-black/70 backdrop-blur-sm"
         />
         <aside
-          className={`absolute top-0 right-0 h-full w-80 sm:w-96 border-l p-7 flex flex-col justify-between shadow-2xl transition-transform duration-500 ease-out ${
+          className={`absolute top-0 right-0 h-full w-[85vw] max-w-sm sm:w-96 border-l p-6 sm:p-7 flex flex-col justify-between shadow-2xl transition-transform duration-500 ease-out ${
             koyuTema
               ? "bg-[#0B0F19] border-white/10 text-slate-100"
               : "bg-white border-slate-200 text-slate-900"
@@ -800,8 +842,8 @@ export default function Home() {
         </aside>
       </div>
 
-      {/* 3. HERO VİTRİN (EN ÜSTTE BELİRGİN, AŞAĞI KAYDIRDIKÇA ERİYEN ARKA PLAN FOTOSU) */}
-      <section className="relative min-h-[86vh] flex items-center justify-center px-6 py-24 overflow-hidden">
+      {/* 3. HERO VİTRİN (ADMİNDEN DEĞİŞEBİLEN & KADEMELİ YEDEKLİ ARKA PLAN) */}
+      <section className="relative w-full min-h-[86vh] flex items-center justify-center px-4 sm:px-6 py-20 sm:py-24 overflow-hidden">
         <div
           style={{
             opacity: heroArkaPlanOpaklik,
@@ -811,10 +853,12 @@ export default function Home() {
         >
           {heroFotoSrc ? (
             <img
+              key={heroFotoSrc}
               src={heroFotoSrc}
-              onError={() => setYerelFotoHata(true)}
+              onError={heroFotoHataYonet}
+              decoding="async"
               alt="Bioklimatik Pergola Arka Plan"
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover object-center"
             />
           ) : (
             <svg
@@ -947,26 +991,26 @@ export default function Home() {
           }}
         />
 
-        <div className="relative z-10 max-w-5xl mx-auto text-center">
+        <div className="relative z-10 max-w-5xl w-full mx-auto text-center">
           <div
-            className={`inline-flex items-center gap-2.5 border backdrop-blur-md text-xs font-bold tracking-[0.22em] uppercase px-5 py-2 rounded-full mb-8 ${
+            className={`inline-flex items-center gap-2 border backdrop-blur-md text-[10px] sm:text-xs font-bold tracking-[0.14em] sm:tracking-[0.22em] uppercase px-4 sm:px-5 py-2 rounded-full mb-8 max-w-full ${
               koyuTema
                 ? "border-sky-400/45 bg-slate-950/65 text-sky-300"
                 : "border-sky-300 bg-white/85 text-sky-700 shadow-sm"
             }`}
           >
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+            <span className="w-2 h-2 shrink-0 rounded-full bg-emerald-400 animate-ping" />
             <span>15 Yıllık Mimari Uygulama & Mühendislik</span>
           </div>
 
           <h1
-            className={`text-4xl sm:text-6xl lg:text-7xl font-black tracking-tight leading-[1.08] mb-6 ${
+            className={`text-3xl sm:text-6xl lg:text-7xl font-black tracking-tight leading-[1.1] mb-6 break-words ${
               koyuTema
                 ? "text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.85)]"
                 : "text-slate-900"
             }`}
           >
-            Mekanlarınıza Değer Katan <br />
+            Mekanlarınıza Değer Katan <br className="hidden sm:block" />
             <span
               className={`text-transparent bg-clip-text animate-shimmer ${
                 koyuTema
@@ -979,7 +1023,7 @@ export default function Home() {
           </h1>
 
           <p
-            className={`text-base sm:text-xl max-w-2xl mx-auto mb-10 leading-relaxed font-medium ${
+            className={`text-sm sm:text-xl max-w-2xl mx-auto mb-10 leading-relaxed font-medium ${
               koyuTema
                 ? "text-slate-200 drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]"
                 : "text-slate-700"
@@ -988,16 +1032,16 @@ export default function Home() {
             Işıklı otomatik pergola, dört mevsim ısı yalıtımlı kış bahçesi ve motorlu giyotin cam balkon çözümleriyle teras ve bahçelerinizi yeniden tasarlıyoruz.
           </p>
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 sm:gap-4">
             <a
               href="#iletisim"
-              className="w-full sm:w-auto bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold px-8 py-4 rounded-xl text-base transition-all duration-300 shadow-2xl shadow-sky-500/30 hover:-translate-y-1"
+              className="w-full sm:w-auto bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold px-8 py-4 rounded-xl text-sm sm:text-base transition-all duration-300 shadow-2xl shadow-sky-500/30 hover:-translate-y-1"
             >
               Ücretsiz Keşif Randevusu Al
             </a>
             <a
               href="#simulator"
-              className={`w-full sm:w-auto backdrop-blur-md border font-semibold px-8 py-4 rounded-xl text-base transition-all duration-300 hover:-translate-y-1 ${
+              className={`w-full sm:w-auto backdrop-blur-md border font-semibold px-8 py-4 rounded-xl text-sm sm:text-base transition-all duration-300 hover:-translate-y-1 ${
                 koyuTema
                   ? "bg-slate-950/65 hover:bg-white/15 border-white/25 text-white"
                   : "bg-white/90 hover:bg-white border-slate-300 text-slate-900 shadow-sm"
@@ -1029,7 +1073,7 @@ export default function Home() {
 
       {/* 4. ANİMASYONLU GÜVEN & SAYAÇ ŞERİDİ */}
       <section
-        className={`border-y py-12 px-6 transition-colors duration-500 ${
+        className={`border-y py-12 px-4 sm:px-6 overflow-x-hidden transition-colors duration-500 ${
           koyuTema
             ? "border-white/10 bg-slate-900/45"
             : "border-slate-200 bg-white"
@@ -1088,7 +1132,7 @@ export default function Home() {
       </section>
 
       {/* 5. TEMİZ MİMARİ SİSTEM KARTLARI */}
-      <section id="sistemler" className="py-24 px-6 max-w-7xl mx-auto">
+      <section id="sistemler" className="py-24 px-4 sm:px-6 max-w-7xl mx-auto overflow-x-hidden">
         <Reveal className="text-center mb-16">
           <span
             className={`text-xs font-bold tracking-[0.25em] uppercase ${
@@ -1113,21 +1157,21 @@ export default function Home() {
           </p>
         </Reveal>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
           {SISTEMLER.map((sistem, idx) => (
             <Reveal key={sistem.id} delay={idx * 120}>
               <TiltCard
                 koyuTema={koyuTema}
-                className={`border rounded-3xl p-8 flex flex-col justify-between h-full group shadow-2xl transition-colors ${
+                className={`border rounded-3xl p-6 sm:p-8 flex flex-col justify-between h-full group shadow-2xl transition-colors ${
                   koyuTema
                     ? "bg-slate-900/75 border-white/10 hover:border-sky-500/50"
                     : "bg-white border-slate-200 hover:border-sky-400 shadow-slate-200/70"
                 }`}
               >
                 <div>
-                  <div className="flex items-center justify-between mb-6">
+                  <div className="flex items-center justify-between gap-2 mb-6">
                     <span
-                      className={`w-12 h-12 rounded-2xl border font-black text-lg flex items-center justify-center ${
+                      className={`w-12 h-12 shrink-0 rounded-2xl border font-black text-lg flex items-center justify-center ${
                         koyuTema
                           ? "bg-sky-500/10 border-sky-500/30 text-sky-400"
                           : "bg-sky-50 border-sky-200 text-sky-600"
@@ -1136,7 +1180,7 @@ export default function Home() {
                       {sistem.kod}
                     </span>
                     <span
-                      className={`text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full ${
+                      className={`text-[10px] sm:text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full text-right ${
                         koyuTema
                           ? "text-slate-400 bg-white/5"
                           : "text-slate-600 bg-slate-100"
@@ -1219,7 +1263,7 @@ export default function Home() {
       {/* 6. CANLI İNTERAKTİF BİOKLİMATİK PERGOLA & GİYOTİN CAM SİMÜLATÖRÜ */}
       <section
         id="simulator"
-        className={`py-24 px-6 border-y transition-colors duration-500 ${
+        className={`py-24 px-4 sm:px-6 border-y overflow-x-hidden transition-colors duration-500 ${
           koyuTema
             ? "bg-slate-900/45 border-white/10"
             : "bg-slate-100/80 border-slate-200"
@@ -1252,14 +1296,14 @@ export default function Home() {
 
           <Reveal>
             <div
-              className={`border rounded-3xl p-6 md:p-10 shadow-2xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center ${
+              className={`border rounded-3xl p-4 sm:p-6 md:p-10 shadow-2xl grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center ${
                 koyuTema
                   ? "bg-[#0B0F19] border-white/10"
                   : "bg-white border-slate-200 shadow-slate-200/70"
               }`}
             >
               <div
-                className={`lg:col-span-7 relative rounded-2xl overflow-hidden border h-[360px] sm:h-[420px] flex flex-col justify-between p-6 select-none transition-colors duration-700 ${
+                className={`lg:col-span-7 relative rounded-2xl overflow-hidden border h-[340px] sm:h-[420px] flex flex-col justify-between p-4 sm:p-6 select-none transition-colors duration-700 ${
                   simGeceModu
                     ? "bg-gradient-to-b from-[#060B19] via-[#0F172A] to-slate-900 border-white/10"
                     : "bg-gradient-to-b from-sky-600 via-sky-500 to-slate-200 border-slate-200"
@@ -1297,7 +1341,7 @@ export default function Home() {
                   }}
                 />
 
-                <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
+                <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 text-[10px] sm:text-[11px] font-bold">
                   <span className="bg-black/65 backdrop-blur-md border border-white/15 px-3 py-1 rounded-full text-white">
                     Tavan Açıklığı: %{simLamelAciklik}
                   </span>
@@ -1321,7 +1365,7 @@ export default function Home() {
 
                 <div className="relative z-10 my-auto mx-auto w-full max-w-lg">
                   <div
-                    className="h-7 rounded-t-lg border-b border-white/15 flex items-center justify-around px-3 shadow-xl transition-colors duration-500 relative"
+                    className="h-7 rounded-t-lg border-b border-white/15 flex items-center justify-around px-2 sm:px-3 shadow-xl transition-colors duration-500 relative"
                     style={{ backgroundColor: kasaRenkKodu }}
                   >
                     {Array.from({ length: 12 }).map((_, i) => (
@@ -1331,7 +1375,7 @@ export default function Home() {
                           transform: `rotate(${simLamelAciklik * 0.75}deg)`,
                           backgroundColor: kasaRenkKodu,
                         }}
-                        className="w-5 h-2.5 border border-white/25 rounded-sm transition-transform duration-300 shadow"
+                        className="w-4 sm:w-5 h-2.5 border border-white/25 rounded-sm transition-transform duration-300 shadow"
                       />
                     ))}
 
@@ -1344,9 +1388,9 @@ export default function Home() {
                     />
                   </div>
 
-                  <div className="relative h-44 flex justify-between px-2">
+                  <div className="relative h-40 sm:h-44 flex justify-between px-2">
                     <div
-                      className="w-4 h-full transition-colors duration-500 shadow-lg"
+                      className="w-3.5 sm:w-4 h-full transition-colors duration-500 shadow-lg"
                       style={{ backgroundColor: kasaRenkKodu }}
                     />
 
@@ -1370,7 +1414,7 @@ export default function Home() {
                     </div>
 
                     <div
-                      className="w-4 h-full transition-colors duration-500 shadow-lg"
+                      className="w-3.5 sm:w-4 h-full transition-colors duration-500 shadow-lg"
                       style={{ backgroundColor: kasaRenkKodu }}
                     />
                   </div>
@@ -1390,14 +1434,14 @@ export default function Home() {
               </div>
 
               <div
-                className={`lg:col-span-5 space-y-5 border rounded-2xl p-6 ${
+                className={`lg:col-span-5 space-y-5 border rounded-2xl p-5 sm:p-6 ${
                   koyuTema
                     ? "bg-slate-900/90 border-white/10"
                     : "bg-slate-50 border-slate-200"
                 }`}
               >
                 <div
-                  className={`flex items-center justify-between border-b pb-3 ${
+                  className={`flex flex-wrap items-center justify-between gap-2 border-b pb-3 ${
                     koyuTema ? "border-white/10" : "border-slate-200"
                   }`}
                 >
@@ -1494,7 +1538,7 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={() => setSimLedAcik(!simLedAcik)}
-                    className={`py-3 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    className={`py-3 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold border transition cursor-pointer ${
                       simLedAcik
                         ? "bg-sky-500 text-black border-sky-400 shadow-lg shadow-sky-500/20"
                         : koyuTema
@@ -1557,7 +1601,7 @@ export default function Home() {
 
       {/* 7. UYGULAMA ÖNCESİ & SONRASI KARŞILAŞTIRMA SÜRGÜSÜ */}
       {seciliKarsilastirmaProje && seciliKarsilastirmaProje.gorsel && (
-        <section id="oncesi-sonrasi" className="py-24 px-6 max-w-6xl mx-auto">
+        <section id="oncesi-sonrasi" className="py-24 px-4 sm:px-6 max-w-6xl mx-auto overflow-x-hidden">
           <Reveal className="text-center mb-10">
             <span
               className={`text-xs font-bold tracking-[0.25em] uppercase ${
@@ -1614,8 +1658,8 @@ export default function Home() {
                 alt={`${seciliKarsilastirmaProje.baslik} Sonrası`}
                 className="absolute inset-0 w-full h-full object-cover"
               />
-              <span className="absolute top-4 right-4 z-10 bg-emerald-500 text-black font-black text-[11px] sm:text-xs px-3.5 py-1.5 rounded-full shadow-lg">
-                UYGULAMA SONRASI • {seciliKarsilastirmaProje.kategori}
+              <span className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10 bg-emerald-500 text-black font-black text-[9px] sm:text-xs px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full shadow-lg">
+                SONRASI • {seciliKarsilastirmaProje.kategori}
               </span>
 
               <div
@@ -1635,8 +1679,8 @@ export default function Home() {
                     backgroundSize: "36px 36px",
                   }}
                 />
-                <span className="absolute top-4 left-4 z-10 bg-slate-950/90 border border-white/15 text-slate-200 font-bold text-[11px] sm:text-xs px-3.5 py-1.5 rounded-full">
-                  HAM ALAN & ÖLÇÜLENDİRME (ÖNCESİ)
+                <span className="absolute top-3 left-3 sm:top-4 sm:left-4 z-10 bg-slate-950/90 border border-white/15 text-slate-200 font-bold text-[9px] sm:text-xs px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full">
+                  HAM ALAN (ÖNCESİ)
                 </span>
               </div>
 
@@ -1644,7 +1688,7 @@ export default function Home() {
                 style={{ left: `${karsilastirmaOran}%` }}
                 className="absolute top-0 bottom-0 w-0.5 bg-sky-400 shadow-[0_0_20px_rgba(56,189,248,0.95)] pointer-events-none z-20"
               >
-                <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-sky-500 text-black font-black text-xs flex items-center justify-center shadow-2xl border-2 border-white">
+                <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-sky-500 text-black font-black text-xs flex items-center justify-center shadow-2xl border-2 border-white">
                   ⇄
                 </div>
               </div>
@@ -1666,7 +1710,7 @@ export default function Home() {
       {/* 8. İNTERAKTİF PROJE KEŞİF SİHİRBAZI */}
       <section
         id="sihirbaz"
-        className={`py-24 px-6 border-y transition-colors duration-500 ${
+        className={`py-24 px-4 sm:px-6 border-y overflow-x-hidden transition-colors duration-500 ${
           koyuTema
             ? "bg-slate-900/45 border-white/10"
             : "bg-slate-100/80 border-slate-200"
@@ -1699,7 +1743,7 @@ export default function Home() {
 
           <Reveal>
             <div
-              className={`border rounded-3xl p-6 md:p-10 shadow-2xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center ${
+              className={`border rounded-3xl p-5 sm:p-6 md:p-10 shadow-2xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center ${
                 koyuTema
                   ? "bg-[#0B0F19] border-white/10"
                   : "bg-white border-slate-200 shadow-slate-200/70"
@@ -1714,13 +1758,13 @@ export default function Home() {
                   >
                     1. Uygulama Yapılacak Sistem
                   </label>
-                  <div className="grid grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-3 gap-2">
                     {["Pergola", "Kış Bahçesi", "Cam Balkon"].map((sec) => (
                       <button
                         key={sec}
                         type="button"
                         onClick={() => setSihirbazSistem(sec)}
-                        className={`py-3.5 px-3 rounded-xl text-xs md:text-sm font-bold border transition-all cursor-pointer ${
+                        className={`py-3 sm:py-3.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-sm font-bold border transition-all cursor-pointer whitespace-nowrap ${
                           sihirbazSistem === sec
                             ? "bg-sky-500 text-black border-sky-400 shadow-lg shadow-sky-500/20"
                             : koyuTema
@@ -1744,7 +1788,7 @@ export default function Home() {
                       2. Tahmini Alan Genişliği
                     </label>
                     <span
-                      className={`text-lg font-black border px-3.5 py-1 rounded-lg ${
+                      className={`text-base sm:text-lg font-black border px-3 sm:px-3.5 py-1 rounded-lg ${
                         koyuTema
                           ? "text-white bg-slate-900 border-white/10"
                           : "text-slate-900 bg-slate-100 border-slate-200"
@@ -1762,10 +1806,10 @@ export default function Home() {
                     onChange={(e) => setSihirbazMetrekare(Number(e.target.value))}
                     className="w-full accent-sky-500 cursor-pointer h-2 bg-slate-700 rounded-lg"
                   />
-                  <div className="flex justify-between text-[11px] text-slate-500 mt-1">
+                  <div className="flex justify-between text-[10px] sm:text-[11px] text-slate-500 mt-1">
                     <span>8 m² (Balkon)</span>
-                    <span>45 m² (Teras / Bahçe)</span>
-                    <span>120 m² (Ticari Mekan)</span>
+                    <span>45 m² (Teras)</span>
+                    <span>120 m² (Ticari)</span>
                   </div>
                 </div>
 
@@ -1791,7 +1835,7 @@ export default function Home() {
                           key={ek}
                           type="button"
                           onClick={() => ekstraSecToggle(ek)}
-                          className={`px-3.5 py-2 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                          className={`px-3 sm:px-3.5 py-2 rounded-full text-xs font-semibold border transition cursor-pointer ${
                             secili
                               ? koyuTema
                                 ? "bg-sky-500/20 border-sky-400 text-sky-300"
@@ -1910,11 +1954,11 @@ export default function Home() {
       </section>
 
       {/* 9. KURUMSAL */}
-      <section id="kurumsal" className="py-24 px-6 max-w-7xl mx-auto">
+      <section id="kurumsal" className="py-24 px-4 sm:px-6 max-w-7xl mx-auto overflow-x-hidden">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
           <Reveal direction="left">
             <div
-              className={`rounded-3xl border p-8 sm:p-10 shadow-2xl space-y-6 ${
+              className={`rounded-3xl border p-6 sm:p-10 shadow-2xl space-y-6 ${
                 koyuTema
                   ? "border-white/10 bg-gradient-to-br from-slate-900 via-[#0B0F19] to-slate-950"
                   : "border-slate-200 bg-gradient-to-br from-sky-50 via-white to-slate-100 shadow-slate-200/60"
@@ -1936,7 +1980,7 @@ export default function Home() {
               >
                 Kendi Atölyemizden Tüm İstanbul’a Anahtar Teslim Üretim
               </h3>
-              <div className="grid grid-cols-2 gap-4 pt-2">
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 pt-2">
                 <div
                   className={`border rounded-2xl p-4 ${
                     koyuTema
@@ -1945,7 +1989,7 @@ export default function Home() {
                   }`}
                 >
                   <p
-                    className={`text-2xl font-black ${
+                    className={`text-xl sm:text-2xl font-black ${
                       koyuTema ? "text-sky-400" : "text-sky-600"
                     }`}
                   >
@@ -1967,7 +2011,7 @@ export default function Home() {
                   }`}
                 >
                   <p
-                    className={`text-2xl font-black ${
+                    className={`text-xl sm:text-2xl font-black ${
                       koyuTema ? "text-emerald-400" : "text-emerald-600"
                     }`}
                   >
@@ -2015,7 +2059,7 @@ export default function Home() {
               Amacımız sadece bir alan kapatmak değil; yapınızın mimarisine değer katan, uzun yıllar sorunsuz çalışan estetik yaşam alanları oluşturmaktır.
             </p>
             <div
-              className={`grid grid-cols-2 gap-4 pt-4 border-t text-xs md:text-sm ${
+              className={`grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t text-xs md:text-sm ${
                 koyuTema ? "border-white/10" : "border-slate-200"
               }`}
             >
@@ -2055,7 +2099,7 @@ export default function Home() {
       {/* 10. SIKÇA SORULAN SORULAR */}
       <section
         id="sss"
-        className={`py-24 px-6 border-t transition-colors duration-500 ${
+        className={`py-24 px-4 sm:px-6 border-t overflow-x-hidden transition-colors duration-500 ${
           koyuTema
             ? "bg-slate-900/45 border-white/10"
             : "bg-slate-100/80 border-slate-200"
@@ -2104,7 +2148,7 @@ export default function Home() {
                       {item.soru}
                     </span>
                     <span
-                      className={`font-bold text-lg transition-transform duration-300 ${
+                      className={`font-bold text-lg shrink-0 transition-transform duration-300 ${
                         koyuTema ? "text-sky-400" : "text-sky-600"
                       } ${acik ? "rotate-45" : "rotate-0"}`}
                     >
@@ -2138,7 +2182,7 @@ export default function Home() {
       {/* 11. İLETİŞİM & RANDEVU FORMU */}
       <section
         id="iletisim"
-        className={`py-24 px-6 border-t transition-colors duration-500 ${
+        className={`py-24 px-4 sm:px-6 border-t overflow-x-hidden transition-colors duration-500 ${
           koyuTema
             ? "bg-[#07090E] border-white/10"
             : "bg-slate-50 border-slate-200"
@@ -2171,7 +2215,7 @@ export default function Home() {
               }`}
             >
               <div
-                className={`p-8 md:p-12 flex flex-col justify-between border-b md:border-b-0 md:border-r ${
+                className={`p-6 sm:p-8 md:p-12 flex flex-col justify-between border-b md:border-b-0 md:border-r ${
                   koyuTema
                     ? "bg-gradient-to-br from-slate-900 via-[#0B0F19] to-black border-white/10"
                     : "bg-gradient-to-br from-slate-50 via-white to-sky-50/60 border-slate-200"
@@ -2203,7 +2247,7 @@ export default function Home() {
                       }`}
                     >
                       <span
-                        className={`w-10 h-10 rounded-xl border flex items-center justify-center text-sm ${
+                        className={`w-10 h-10 shrink-0 rounded-xl border flex items-center justify-center text-sm ${
                           koyuTema
                             ? "bg-sky-500/10 border-sky-500/30 text-sky-400"
                             : "bg-sky-50 border-sky-200 text-sky-600"
@@ -2222,7 +2266,7 @@ export default function Home() {
                       }`}
                     >
                       <span
-                        className={`w-10 h-10 rounded-xl border flex items-center justify-center text-sm ${
+                        className={`w-10 h-10 shrink-0 rounded-xl border flex items-center justify-center text-sm ${
                           koyuTema
                             ? "bg-sky-500/10 border-sky-500/30 text-sky-400"
                             : "bg-sky-50 border-sky-200 text-sky-600"
@@ -2234,14 +2278,14 @@ export default function Home() {
                     </a>
                     <a
                       href="mailto:info@pratikyapi.com"
-                      className={`flex items-center gap-3.5 text-sm transition ${
+                      className={`flex items-center gap-3.5 text-sm transition break-all ${
                         koyuTema
                           ? "text-slate-300 hover:text-sky-400"
                           : "text-slate-700 font-medium hover:text-sky-600"
                       }`}
                     >
                       <span
-                        className={`w-10 h-10 rounded-xl border flex items-center justify-center text-sm ${
+                        className={`w-10 h-10 shrink-0 rounded-xl border flex items-center justify-center text-sm ${
                           koyuTema
                             ? "bg-white/5 border-white/10"
                             : "bg-slate-100 border-slate-200"
@@ -2274,7 +2318,7 @@ export default function Home() {
                 </div>
               </div>
 
-              <div className="p-8 md:p-12 flex flex-col justify-center">
+              <div className="p-6 sm:p-8 md:p-12 flex flex-col justify-center">
                 {randevuAlindi ? (
                   <div
                     className={`text-center border p-8 rounded-2xl ${
@@ -2432,7 +2476,7 @@ export default function Home() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`border rounded-3xl max-w-2xl w-full p-6 md:p-8 shadow-2xl space-y-6 ${
+            className={`border rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 md:p-8 shadow-2xl space-y-6 ${
               koyuTema
                 ? "bg-[#0B0F19] border-white/15 text-white"
                 : "bg-white border-slate-200 text-slate-900"
@@ -2453,7 +2497,7 @@ export default function Home() {
               </div>
               <button
                 onClick={() => setSeciliSistemModal(null)}
-                className={`w-9 h-9 rounded-full flex items-center justify-center text-sm cursor-pointer ${
+                className={`w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-sm cursor-pointer ${
                   koyuTema
                     ? "bg-white/10 hover:bg-white/20 text-white"
                     : "bg-slate-100 hover:bg-slate-200 text-slate-700"
